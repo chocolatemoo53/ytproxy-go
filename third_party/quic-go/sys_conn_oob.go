@@ -145,6 +145,7 @@ func newConn(c OOBCapablePacketConn, supportsDF bool) (*oobConn, error) {
 			groErr = unix.SetsockoptInt(int(fd), unix.IPPROTO_UDP, 104, 1)
 		}); err == nil && groErr == nil {
 			oobConn.gro = true
+			oobConn.messages = oobConn.messages[:groBatchSize]
 			for i := range oobConn.messages {
 				oobConn.messages[i].Buffers[0] = make([]byte, 65536)
 			}
@@ -152,6 +153,8 @@ func newConn(c OOBCapablePacketConn, supportsDF bool) (*oobConn, error) {
 	}
 	return oobConn, nil
 }
+
+const groBatchSize = 2
 
 var invalidCmsgOnceV4, invalidCmsgOnceV6 sync.Once
 
@@ -166,7 +169,7 @@ func (c *oobConn) ReadPacket() (receivedPacket, error) {
 		return p, nil
 	}
 	if len(c.messages) == int(c.readPos) && c.gro {
-		c.messages = c.messages[:batchSize]
+		c.messages = c.messages[:groBatchSize]
 		c.readPos = 0
 		n, err := c.batchConn.ReadBatch(c.messages, 0)
 		if n == 0 || err != nil {
