@@ -146,6 +146,7 @@ func newConn(c OOBCapablePacketConn, supportsDF bool) (*oobConn, error) {
 		}); err == nil && groErr == nil {
 			oobConn.gro = true
 			oobConn.messages = oobConn.messages[:groBatchSize]
+			oobConn.readPos = groBatchSize
 			for i := range oobConn.messages {
 				oobConn.messages[i].Buffers[0] = make([]byte, 65536)
 			}
