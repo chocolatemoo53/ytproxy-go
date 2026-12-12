@@ -84,7 +84,7 @@ func main() {
 	switch config.Cfg.Http_client_ver {
 	case 2:
 		log.Logger.Info().Msg(clientVerMsg("HTTP/2"))
-		httpc.Client = httpc.H2client
+		httpc.Client = httpc.NewH2Client()
 	case 3:
 		log.Logger.Info().Msg(clientVerMsg("HTTP/3"))
 		httpc.Client = httpc.NewH3Client()

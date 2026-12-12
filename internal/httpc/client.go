@@ -116,8 +116,28 @@ func quicConfig() *quic.Config {
 	}
 }
 
+type sessionTransport interface {
+	http.RoundTripper
+	Close() error
+}
+
+type tcpTransport struct{ *http.Transport }
+
+func (t tcpTransport) Close() error {
+	t.CloseIdleConnections()
+	return nil
+}
+
+func boundTCP(source net.IP) tcpTransport {
+	t := H2client.Transport.(*http.Transport).Clone()
+	t.Proxy = nil
+	t.Dial = nil
+	t.DialContext = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, LocalAddr: &net.TCPAddr{IP: source}}).DialContext
+	return tcpTransport{t}
+}
+
 type h3Session struct {
-	t        *http3.Transport
+	t        sessionTransport
 	inFlight int
 	lastUsed time.Time
 }
@@ -132,6 +152,14 @@ type h3Sessions struct {
 	// session found there dials from its own address, the rest takes fallback.
 	sourceState string
 	fallback    http.RoundTripper
+	tcp         bool
+}
+
+func (p *h3Sessions) bound(source net.IP) sessionTransport {
+	if p.tcp {
+		return boundTCP(source)
+	}
+	return &http3.Transport{QUICConfig: quicConfig(), Dial: boundDial(source)}
 }
 
 // acquire returns the session's transport and counts a request in flight on
@@ -158,14 +186,14 @@ func (p *h3Sessions) acquire(name string) (t http.RoundTripper, release func()) 
 	s, ok := p.entries[name]
 	if !ok {
 		if source, isAddress := strings.CutPrefix(name, addressSessionPrefix); isAddress {
-			s = &h3Session{t: &http3.Transport{QUICConfig: quicConfig(), Dial: boundDial(net.ParseIP(source))}}
+			s = &h3Session{t: p.bound(net.ParseIP(source))}
 		} else if p.sourceState != "" {
 			source := sessionSource(p.sourceState, name)
 			if source == nil {
 				// The session's first request over the HTTP proxy gives it an address
 				return p.fallback, func() {}
 			}
-			s = &h3Session{t: &http3.Transport{QUICConfig: quicConfig(), Dial: boundDial(source)}}
+			s = &h3Session{t: p.bound(source)}
 		} else {
 			proxy := p.proxy
 			proxy.User = name
@@ -242,6 +270,19 @@ func NewH3Client() *http.Client {
 	return &http.Client{
 		Transport: pool,
 	}
+}
+
+func NewH2Client() *http.Client {
+	if config.Cfg.Source_state == "" {
+		return H2client
+	}
+	return &http.Client{Transport: &h3Sessions{
+		base:        &http3.Transport{},
+		entries:     map[string]*h3Session{},
+		sourceState: config.Cfg.Source_state,
+		fallback:    H2client.Transport,
+		tcp:         true,
+	}}
 }
 
 // http/1.1 client
