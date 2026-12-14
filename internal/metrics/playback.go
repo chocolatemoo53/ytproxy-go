@@ -14,6 +14,8 @@ import (
 // stream that has been quiet for this long is no longer playing.
 const playbackWindow = time.Minute
 
+const sessionWindow = time.Hour
+
 type stream struct{ session, itag string }
 
 type streamSeen struct {
@@ -24,23 +26,30 @@ type streamSeen struct {
 type playback struct {
 	mu        sync.Mutex
 	seen      map[stream]streamSeen
+	started   map[string]time.Time
+	plays     map[string]float64
 	lastPrune time.Time
 	sessions  *prometheus.Desc
 	byApp     *prometheus.Desc
 	streams   *prometheus.Desc
+	playsDesc *prometheus.Desc
 }
 
 // Playback counts the playback sessions and their streams by format. A session
 // is googlevideo's `ei`, which every player response gets anew, so nothing
 // about the viewer is kept.
 var Playback = &playback{
-	seen: map[stream]streamSeen{},
+	seen:    map[stream]streamSeen{},
+	started: map[string]time.Time{},
+	plays:   map[string]float64{},
 	sessions: prometheus.NewDesc("http3_ytproxy_playback_sessions",
 		"Playback sessions that fetched video or audio in the last minute", nil, nil),
 	byApp: prometheus.NewDesc("http3_ytproxy_playback_sessions_by_app",
 		"Playback sessions in the last minute, by the site the player runs on", []string{"app"}, nil),
 	streams: prometheus.NewDesc("http3_ytproxy_playback_streams",
 		"Streams fetched in the last minute, by kind and format", []string{"kind", "format"}, nil),
+	playsDesc: prometheus.NewDesc("http3_ytproxy_playback_sessions_started_total",
+		"Playback sessions started, by the site the player runs on", []string{"app"}, nil),
 }
 
 func init() {
@@ -62,6 +71,10 @@ func (p *playback) seenAt(now time.Time, session, itag, mime, app string) {
 		p.prune(now)
 	}
 	p.seen[stream{session, itag}] = streamSeen{now, kind, format, app}
+	if _, ok := p.started[session]; !ok {
+		p.plays[app]++
+	}
+	p.started[session] = now
 }
 
 func (p *playback) prune(now time.Time) {
@@ -70,13 +83,22 @@ func (p *playback) prune(now time.Time) {
 			delete(p.seen, key)
 		}
 	}
+	for session, at := range p.started {
+		if now.Sub(at) > sessionWindow {
+			delete(p.started, session)
+		}
+	}
 	p.lastPrune = now
 }
 
-func (p *playback) snapshot(now time.Time) (sessions int, streams map[[2]string]int, apps map[string]int) {
+func (p *playback) snapshot(now time.Time) (sessions int, streams map[[2]string]int, apps map[string]int, plays map[string]float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.prune(now)
+	plays = map[string]float64{}
+	for app, n := range p.plays {
+		plays[app] = n
+	}
 	ids := map[string]string{}
 	streams = map[[2]string]int{}
 	for key, s := range p.seen {
@@ -87,23 +109,27 @@ func (p *playback) snapshot(now time.Time) (sessions int, streams map[[2]string]
 	for _, app := range ids {
 		apps[app]++
 	}
-	return len(ids), streams, apps
+	return len(ids), streams, apps, plays
 }
 
 func (p *playback) Describe(ch chan<- *prometheus.Desc) {
 	ch <- p.sessions
 	ch <- p.byApp
 	ch <- p.streams
+	ch <- p.playsDesc
 }
 
 func (p *playback) Collect(ch chan<- prometheus.Metric) {
-	sessions, streams, apps := p.snapshot(time.Now())
+	sessions, streams, apps, plays := p.snapshot(time.Now())
 	ch <- prometheus.MustNewConstMetric(p.sessions, prometheus.GaugeValue, float64(sessions))
 	for app, n := range apps {
 		ch <- prometheus.MustNewConstMetric(p.byApp, prometheus.GaugeValue, float64(n), app)
 	}
 	for labels, n := range streams {
 		ch <- prometheus.MustNewConstMetric(p.streams, prometheus.GaugeValue, float64(n), labels[0], labels[1])
+	}
+	for app, n := range plays {
+		ch <- prometheus.MustNewConstMetric(p.playsDesc, prometheus.CounterValue, n, app)
 	}
 }
 

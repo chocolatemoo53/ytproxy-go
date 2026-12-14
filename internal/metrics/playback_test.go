@@ -8,7 +8,7 @@ import (
 )
 
 func TestPlaybackCountsRecentSessionsAndFormats(t *testing.T) {
-	p := &playback{seen: map[stream]streamSeen{}}
+	p := &playback{seen: map[stream]streamSeen{}, started: map[string]time.Time{}, plays: map[string]float64{}}
 	start := time.Unix(1000, 0)
 	p.seenAt(start, "a", "248", "video/webm", "none")
 	p.seenAt(start, "a", "251", "audio/webm", "none")
@@ -17,12 +17,15 @@ func TestPlaybackCountsRecentSessionsAndFormats(t *testing.T) {
 	p.seenAt(start.Add(30*time.Second), "c", "9999", "video/mp4", "none")
 	p.seenAt(start, "", "248", "video/webm", "none")
 
-	sessions, streams, apps := p.snapshot(start.Add(45 * time.Second))
+	sessions, streams, apps, plays := p.snapshot(start.Add(45 * time.Second))
 	if sessions != 3 {
 		t.Fatalf("sessions = %d, want 3", sessions)
 	}
 	if apps["none"] != 2 || apps["pigeonduck.com"] != 1 {
 		t.Fatalf("apps = %v", apps)
+	}
+	if plays["none"] != 2 || plays["pigeonduck.com"] != 1 {
+		t.Fatalf("plays = %v", plays)
 	}
 	want := map[[2]string]int{
 		{"video", "1080p VP9"}: 2,
@@ -38,9 +41,15 @@ func TestPlaybackCountsRecentSessionsAndFormats(t *testing.T) {
 		}
 	}
 
-	sessions, _, _ = p.snapshot(start.Add(80 * time.Second))
+	sessions, _, _, _ = p.snapshot(start.Add(80 * time.Second))
 	if sessions != 2 {
 		t.Fatalf("after session a went quiet: sessions = %d, want 2", sessions)
+	}
+
+	p.seenAt(start.Add(5*time.Minute), "a", "248", "video/webm", "none")
+	p.seenAt(start.Add(2*time.Hour), "a", "248", "video/webm", "none")
+	if _, _, _, plays = p.snapshot(start.Add(2 * time.Hour)); plays["none"] != 3 {
+		t.Fatalf("plays = %v, want none=3", plays)
 	}
 }
 
