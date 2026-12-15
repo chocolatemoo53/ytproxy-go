@@ -22,7 +22,8 @@ import (
 const (
 	videoCacheMaxRange   = 32 << 20
 	videoCacheMinStart   = 1024
-	videoCacheSweepEvery = 10 * time.Minute
+	videoCacheSweepEvery = time.Minute
+	videoCacheTempMaxAge = 10 * time.Minute
 	videoCacheSeenFor    = 24 * time.Hour
 	videoCachePopular    = "popular"
 	videoCacheTempPrefix = ".tmp-"
@@ -234,7 +235,7 @@ func sweepVideoCache(dir string, maxBytes int64, now time.Time) {
 			switch {
 			case err != nil, file.Name() == videoCachePopular:
 			case strings.HasPrefix(file.Name(), videoCacheTempPrefix):
-				if now.Sub(fileInfo.ModTime()) > videoCacheSweepEvery {
+				if now.Sub(fileInfo.ModTime()) > videoCacheTempMaxAge {
 					os.Remove(filepath.Join(path, file.Name()))
 				}
 			default:

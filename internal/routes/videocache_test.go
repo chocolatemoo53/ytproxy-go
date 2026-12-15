@@ -202,3 +202,30 @@ func TestSweepDropsLeastRecentlyUsedAndOldSightings(t *testing.T) {
 		}
 	}
 }
+
+func TestSweepKeepsTempFilesStillBeingWritten(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	write := func(name string, age time.Duration) string {
+		path := filepath.Join(dir, "format", name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := now.Add(-age)
+		os.Chtimes(path, at, at)
+		return path
+	}
+	active := write(videoCacheTempPrefix+"active", 2*videoCacheSweepEvery)
+	abandoned := write(videoCacheTempPrefix+"abandoned", 2*videoCacheTempMaxAge)
+
+	sweepVideoCache(dir, 1000, now)
+
+	for path, want := range map[string]bool{active: true, abandoned: false} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s: want present=%v", path, want)
+		}
+	}
+}
