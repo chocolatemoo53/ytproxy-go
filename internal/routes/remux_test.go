@@ -3,6 +3,8 @@ package routes
 import (
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -51,6 +53,45 @@ func TestRemuxRejectsOtherHostsAndFormats(t *testing.T) {
 		"unknown format": {"f": {"mkv"}, "v": {good}, "a": {good}},
 	} {
 		if rec := remuxTestRequest(params); rec.Code != 400 {
+			t.Errorf("%s: got %d, want 400", name, rec.Code)
+		}
+	}
+}
+
+func TestRemuxWholeServesRangesFromTheCache(t *testing.T) {
+	config.LoadConfig()
+	config.Cfg.Video_cache_dir = t.TempDir()
+	stream := func(itag, clen string) string {
+		return "itag=" + itag + "&lmt=1&clen=" + clen + "&host=rr1---sn-test.googlevideo.com"
+	}
+	params := url.Values{"f": {"mp4"}, "whole": {"1"}, "v": {stream("135", "1000")}, "a": {stream("140", "500")}}
+	dir, err := remuxWholeDir(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, remuxWholeName), []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/videoplayback/remux?"+params.Encode(), nil)
+	req.Header.Set("Range", "bytes=2-4")
+	rec := httptest.NewRecorder()
+	Remux(rec, req)
+	if rec.Code != 206 || rec.Body.String() != "234" || rec.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("got %d %q %q", rec.Code, rec.Body.String(), rec.Header().Get("Content-Type"))
+	}
+	for name, video := range map[string]string{
+		"too large":    stream("137", "99999999999"),
+		"no length":    "itag=135&lmt=1&host=rr1---sn-test.googlevideo.com",
+		"path in itag": "itag=../x&lmt=1&clen=1&host=rr1---sn-test.googlevideo.com",
+		"foreign host": "itag=135&lmt=1&clen=1&host=evil.example.com",
+	} {
+		params.Set("v", video)
+		rec := httptest.NewRecorder()
+		Remux(rec, httptest.NewRequest("GET", "/videoplayback/remux?"+params.Encode(), nil))
+		if rec.Code != 400 {
 			t.Errorf("%s: got %d, want 400", name, rec.Code)
 		}
 	}
