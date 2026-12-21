@@ -31,6 +31,7 @@ server:
 # has IPv6 source addresses). Any other scheme is ignored and QUIC leaves
 # directly. proxy-ipv6-rotation.py serves SOCKS5 when PROXY_SOCKS5_PORT is set.
 proxy: ""
+fallback_proxy: ""
 # The HTTP client version to use for requests to Youtube
 # 1: HTTP/1.1
 # 2: HTTP/2

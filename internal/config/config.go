@@ -22,6 +22,7 @@ type config struct {
 	} `yaml:"server"`
 	LogLevel        string `yaml:"log_level" envconfig:"LOG_LEVEL"`
 	Proxy           string `yaml:"proxy" envconfig:"PROXY"`
+	Fallback_proxy  string `yaml:"fallback_proxy" envconfig:"FALLBACK_PROXY"`
 	Http_client_ver int    `yaml:"http_client_version" envconfig:"HTTP_CLIENT_VERSION"`
 	Ipv6_only       bool   `yaml:"ipv6_only" envconfig:"IPV6_ONLY"`
 	// The IPv6 rotation proxy's session file (/dev/shm/ipv6_rotation_affinity.json);

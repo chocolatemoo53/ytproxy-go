@@ -273,6 +273,13 @@ func NewH3Client() *http.Client {
 }
 
 func NewH2Client() *http.Client {
+	if config.Cfg.Fallback_proxy != "" {
+		proxy, err := url.Parse(config.Cfg.Fallback_proxy)
+		if err != nil || proxy.Host == "" {
+			log.Logger.Fatal().Msg("The value of 'fallback_proxy' (YTPROXY_FALLBACK_PROXY) needs to be a proxy URL")
+		}
+		return &http.Client{Transport: newFallbackTransport(proxy), CheckRedirect: H2client.CheckRedirect}
+	}
 	if config.Cfg.Source_state == "" {
 		return H2client
 	}

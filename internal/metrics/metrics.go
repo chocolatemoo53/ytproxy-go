@@ -13,6 +13,7 @@ type metrics struct {
 	IdleConnections        prometheus.Gauge
 	VideoCacheBytes        *prometheus.CounterVec
 	VideoplaybackBytes     *prometheus.CounterVec
+	VideoplaybackRoute     *prometheus.CounterVec
 
 	VideoplaybackTransferSeconds *prometheus.CounterVec
 	VideoplaybackTransferBytes   *prometheus.CounterVec
@@ -58,6 +59,10 @@ var Metrics = metrics{
 		Name: "http3_ytproxy_videoplayback_bytes",
 		Help: "Video bytes read from googlevideo and written to viewers",
 	}, []string{"direction"}),
+	VideoplaybackRoute: prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "http3_ytproxy_videoplayback_route",
+		Help: "Video requests by route: direct, fallback proxy, or refused on both",
+	}, []string{"route"}),
 	VideoplaybackTransferSeconds: prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "http3_ytproxy_videoplayback_transfer_seconds",
 		Help: "Time spent on completed video requests",
@@ -99,6 +104,7 @@ func init() {
 	prometheus.MustRegister(Metrics.RequestPerMinute)
 	prometheus.MustRegister(Metrics.VideoCacheBytes)
 	prometheus.MustRegister(Metrics.VideoplaybackBytes)
+	prometheus.MustRegister(Metrics.VideoplaybackRoute)
 	prometheus.MustRegister(Metrics.VideoplaybackTransferSeconds)
 	prometheus.MustRegister(Metrics.VideoplaybackTransferBytes)
 	prometheus.MustRegister(Metrics.RequestForbidden.Videoplayback)
