@@ -135,7 +135,7 @@ func (p *playback) Collect(ch chan<- prometheus.Metric) {
 
 var knownApps = []string{"chocolatemoo53.com", "pigeonduck.com", "ytify.pp.ua"}
 
-func App(tagged, origin, referer string) string {
+func App(tagged, origin, referer, fetchSite string) string {
 	if tagged != "" {
 		return tagged
 	}
@@ -143,6 +143,9 @@ func App(tagged, origin, referer string) string {
 		origin = referer
 	}
 	if origin == "" {
+		if fetchSite == "same-site" || fetchSite == "same-origin" {
+			return "chocolatemoo53.com"
+		}
 		return "none"
 	}
 	u, err := url.Parse(origin)

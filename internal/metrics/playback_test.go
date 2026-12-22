@@ -80,11 +80,14 @@ func TestApp(t *testing.T) {
 		{"%%%", "", "other"},
 	}
 	for _, c := range cases {
-		if got := App("", c.origin, c.referer); got != c.want {
+		if got := App("", c.origin, c.referer, "cross-site"); got != c.want {
 			t.Errorf("App(%q, %q) = %q, want %q", c.origin, c.referer, got, c.want)
 		}
 	}
-	if got := App("pigeonduck.com", "https://yt.chocolatemoo53.com", ""); got != "pigeonduck.com" {
+	if got := App("pigeonduck.com", "https://yt.chocolatemoo53.com", "", "same-site"); got != "pigeonduck.com" {
 		t.Errorf("tagged request = %q, want pigeonduck", got)
+	}
+	if got := App("", "", "", "same-site"); got != "chocolatemoo53.com" {
+		t.Errorf("own page without an origin = %q, want chocolatemoo53.com", got)
 	}
 }
